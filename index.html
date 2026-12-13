@@ -212,9 +212,18 @@ footer .pill{width:14rem}
   footer .logo{font-size:11px}
 }
 @media(prefers-reduced-motion:no-preference){
-  .arc path,.promise path{stroke-dasharray:580;animation:draw 1.4s ease-out both}
-  .promise path{stroke-dasharray:580;animation-duration:1s;animation-delay:.45s}
-  .intro{animation:appear .72s ease-out both}
+  @media screen {
+    .motion-ready :is(.arc,.promise,.intro,.reveal):not(.in-view){opacity:0}
+  }
+  .arc.in-view path,.promise.in-view path{stroke-dasharray:580;animation:draw 1.4s ease-out both}
+  .promise.in-view path{animation-duration:1s;animation-delay:.45s}
+  .intro.in-view{animation:appear .72s ease-out both}
+  .reveal.in-view{animation:reveal .74s cubic-bezier(.2,.8,.2,1) both}
+  @media(min-width:701px){
+    .steps article:nth-child(2){animation-delay:.13s}
+    .steps article:nth-child(3){animation-delay:.26s}
+  }
+  @keyframes reveal{from{opacity:.15;transform:translateY(27px)}to{opacity:1;transform:none}}
   @keyframes draw{from{stroke-dashoffset:580}to{stroke-dashoffset:0}}
   @keyframes appear{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
   @media(max-width:700px){
@@ -250,7 +259,7 @@ footer .pill{width:14rem}
           <span class="pill solid">Оставить заявку</span>
         </header>
         <section class="hero">
-          <div class="intro">
+          <div class="intro in-view">
             <h1>25 лет<br>доставляем<br><em>точно в срок</em></h1>
             <p>Яркая качественная печать, надёжная фурнитура<br class="wide"> и контроль на каждом этапе производства.</p>
             <div class="actions">
@@ -258,11 +267,11 @@ footer .pill{width:14rem}
               <span class="pill">Смотреть каталог</span>
             </div>
           </div>
-          <svg class="arc" viewBox="0 0 480 216" aria-hidden="true">
+          <svg class="arc in-view" viewBox="0 0 480 216" aria-hidden="true">
             <defs><linearGradient id="line"><stop stop-color="#009643" stop-opacity="0"/><stop offset=".08" stop-color="#009643"/><stop offset=".76" stop-color="#009643"/><stop offset="1" stop-color="#009643" stop-opacity="0"/></linearGradient></defs>
             <path d="M1 215 Q171 0 478 1" stroke="url(#line)" fill="none" stroke-width="1.5"/>
           </svg>
-          <div class="promise">
+          <div class="promise in-view">
             <svg viewBox="0 0 72 72" aria-hidden="true"><path d="M67 25a31 31 0 1 1-13-15M19 34l13 14 32-37"/></svg>
             <span>Привозим<br>заказ к согласованной<br>дате</span>
           </div>
@@ -490,16 +499,29 @@ new IntersectionObserver(([entry]) => {
 }).observe(souvenir);
 reduced.addEventListener('change', refreshMotion);
 
-const reveal = new IntersectionObserver(entries => {
-  for (const entry of entries) {
-    if (!entry.isIntersecting) continue;
-    if (!reduced.matches && entry.target.animate) entry.target.animate([
-      {opacity:.15, transform:'translateY(27px)'}, {opacity:1,transform:'none'}
-    ], {duration:740, easing:'cubic-bezier(.2,.8,.2,1)', delay:entry.target.matches('article') && innerWidth>700 ? [...entry.target.parentElement.children].indexOf(entry.target)*130 : 0});
-    reveal.unobserve(entry.target);
+// Сбрасываем эффект только после полного выхода за край экрана.
+// Небольшие движения около порога не прерывают уже начавшуюся анимацию.
+const animatedParts = document.querySelectorAll('.arc, .promise, .intro, .reveal');
+const replay = new IntersectionObserver(entries => {
+  for (const {target, isIntersecting, intersectionRatio} of entries) {
+    if (!isIntersecting || document.hidden) {
+      target.classList.remove('in-view');
+    } else if (intersectionRatio >= (target.matches('.arc, .promise') ? .12 : .02)) {
+      target.classList.add('in-view');
+    }
   }
-}, {threshold:.08});
-document.querySelectorAll('.reveal').forEach(section => reveal.observe(section));
+}, {threshold:[0, .02, .12]});
+
+function watchAnimations() {
+  replay.disconnect();
+  for (const part of animatedParts) {
+    if (document.hidden) part.classList.remove('in-view');
+    else replay.observe(part);
+  }
+}
+document.addEventListener('visibilitychange', watchAnimations);
+document.documentElement.classList.add('motion-ready');
+watchAnimations();
 
 // На сенсорном экране действует нативная прокрутка со snap-точками.
 const rail = document.querySelector('.rail');
